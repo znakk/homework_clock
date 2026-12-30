@@ -5,6 +5,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>鬧鐘時鐘</title>
+    <!-- 字型、輪播、視差的樣式（和課堂範例相同版本） -->
+    <link href="https://cdn.jsdelivr.net/npm/@fontsource/wdxl-lubrifont-tc@6.0.0/400.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/swiper@14.5.0/swiper-bundle.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/jarallax@3.2.1/dist/jarallax.min.css" rel="stylesheet">
     <style>
         /* ===== 新增：CSS 變數，方便統一調整顏色 ===== */
         :root {
@@ -17,15 +21,68 @@
             --shift: 2cm;
         }
 
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
         body {
             margin: 0;
-            height: 100vh;
-            overflow: hidden;
-            /* 背景改成「夜空」：上方深藍 → 下方帶一點紫 */
-            background: linear-gradient(to bottom, #070b1f 0%, #141a42 45%, #2c2457 75%, #4a2f63 100%);
+            background: #0c0812;
             font-family: "Segoe UI", "Microsoft JhengHei", sans-serif;
             /* 連點鬧鐘時不要把文字反白選取 */
             user-select: none;
+        }
+
+        /* ===== 第一個畫面：鬧鐘場景 =====
+           --mx、--my 是滑鼠位置（-1 ~ 1），由 JS 更新，
+           每一層乘上不同的距離，就會有遠近感 */
+        #scene {
+            --mx: 0;
+            --my: 0;
+            position: relative;
+            height: 100vh;
+            min-height: 800px;
+            overflow: hidden;
+            /* 夜空：上方深藍 → 下方帶一點紫 */
+            background: linear-gradient(to bottom, #070b1f 0%, #141a42 45%, #2c2457 75%, #4a2f63 100%);
+        }
+
+        /* 粒子星空（tsParticles）的容器 */
+        #starParticles {
+            position: absolute;
+            inset: 0;
+        }
+
+        /* 點鬧鐘時飄落的金粉：平常透明，加上 .show 才出現再淡出 */
+        #goldParticles {
+            position: absolute;
+            inset: 0;
+            z-index: 5;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #goldParticles.show {
+            animation: goldFade 3.5s ease-out;
+        }
+
+        @keyframes goldFade {
+            0% {
+                opacity: 0;
+            }
+
+            10%,
+            45% {
+                opacity: 1;
+            }
+
+            100% {
+                opacity: 0;
+            }
         }
 
         /* ===== 背景裝飾：星空 ===== */
@@ -126,106 +183,26 @@
             }
         }
 
-        /* ===== 十二星座：整分鐘或點月亮時出現 =====
-           用 CSS Grid 排成 5 欄 × 3 列：
-           左邊 2 欄、右邊 2 欄放星座，中間那欄留給鬧鐘 */
+        /* ===== 星座：整分鐘或點月亮時，隨機出現一個，鋪滿整個畫面 =====
+           底色讓場景暫時變暗，星座才不會被鬧鐘擋住或看不清楚 */
         #zodiac {
             position: absolute;
-            top: 3%;
-            left: 2vw;
-            right: 2vw;
-            /* 下緣停在桌面上方一點 */
-            bottom: calc(50% - 150px - var(--shift));
-            display: grid;
-            grid-template-columns: 1fr 1fr 380px 1fr 1fr;
-            grid-template-rows: repeat(3, 1fr);
-            gap: 1vh 1vw;
+            inset: 0;
+            z-index: 4;
+            background: rgba(4, 6, 18, 0.92);
+            opacity: 0;
             pointer-events: none;
         }
 
-        .zodiac-item {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            min-height: 0;
-            opacity: 0;
-        }
-
-        /* 隨機位移的外框：--x、--y、--rot、--s 由 JS 隨機產生 */
-        .zinner {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            width: 100%;
-            height: 100%;
-            min-height: 0;
-            transform: translate(var(--x, 0), var(--y, 0)) rotate(var(--rot, 0deg)) scale(var(--s, 1));
-        }
-
-        /* 放 SVG 的盒子：吃掉剩下的高度，SVG 會等比例縮放塞進去 */
-        .zsvg {
-            flex: 1;
-            min-height: 0;
-            width: 100%;
-            max-width: 230px;
-        }
-
-        .zsvg svg {
-            width: 100%;
-            height: 100%;
-            overflow: visible;
-        }
-
-        .zodiac-name {
-            margin-top: 4px;
-            color: #f3dc9a;
-            font-size: clamp(11px, 1vw, 15px);
-            letter-spacing: 1px;
-            white-space: nowrap;
-            text-shadow: 0 0 8px rgba(243, 220, 154, 0.6);
-        }
-
-        /* 加上 .show 就播一次：淡入 → 停留 → 淡出（共 8 秒）
-           --d 是每個星座各自的延遲，讓 12 個星座依序出現 */
-        .zodiac-item.show {
-            animation: zodiacIn 8s var(--d) ease-in-out forwards;
+        /* 加上 .show 就播一次：先淡入，等線都連完再淡出
+           --end 是淡出的時間點，線越多越晚，由 JS 計算 */
+        #zodiac.show {
+            animation:
+                zodiacIn 1s ease-out both,
+                zodiacOut 1.2s var(--end) ease-in forwards;
         }
 
         @keyframes zodiacIn {
-            0% {
-                opacity: 0;
-                transform: scale(0.9);
-            }
-
-            12% {
-                opacity: 1;
-                transform: scale(1);
-            }
-
-            80% {
-                opacity: 1;
-            }
-
-            100% {
-                opacity: 0;
-            }
-        }
-
-        /* 連線：虛線，比星星晚 0.8 秒出現 */
-        .zodiac-item .line {
-            stroke: rgba(255, 236, 180, 0.85);
-            stroke-width: 0.6;
-            stroke-dasharray: 1.5 1.8;
-            fill: none;
-        }
-
-        .zodiac-item.show .line {
-            animation: lineIn 1.2s calc(var(--d) + 0.8s) both;
-        }
-
-        @keyframes lineIn {
             from {
                 opacity: 0;
             }
@@ -235,20 +212,80 @@
             }
         }
 
+        @keyframes zodiacOut {
+            from {
+                opacity: 1;
+            }
+
+            to {
+                opacity: 0;
+            }
+        }
+
+        /* 星座圖：四周留一點邊 */
+        #zodiacSky {
+            position: absolute;
+            inset: 7% 5%;
+            translate: calc(var(--mx) * -10px) calc(var(--my) * -7px);
+        }
+
+        #zodiacSky svg {
+            display: block;
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+            filter: drop-shadow(0 0 8px rgba(255, 236, 180, 0.8));
+        }
+
+        /* 圖放大很多倍，線的粗細固定用 px，才不會跟著變粗 */
+        #zodiacSky .line {
+            stroke-width: 2px;
+            stroke-dasharray: 5 7;
+            vector-effect: non-scaling-stroke;
+        }
+
+        /* 連線：虛線 */
+        .line {
+            stroke: rgba(255, 236, 180, 0.85);
+            stroke-width: 0.6;
+            stroke-dasharray: 1.5 1.8;
+            fill: none;
+        }
+
+        /* 一條一條連：每條線從起點長到終點，--d 是輪到它的時間 */
+        #zodiac.show .line {
+            animation: lineDraw var(--draw) var(--d) ease-in-out both;
+        }
+
+        @keyframes lineDraw {
+            from {
+                transform: scale(0);
+            }
+
+            to {
+                transform: scale(1);
+            }
+        }
+
         /* 星座裡的星星：發光 + 輕微閃動 */
-        .zodiac-item .cstar {
+        .cstar {
             fill: #fffbe6;
             /* 讓 SVG 元素以自己的中心縮放 */
             transform-box: fill-box;
             transform-origin: center;
+        }
+
+        /* 只有看得到的星星才閃，比較省效能 */
+        #zodiac.show .cstar,
+        .swiper-slide-active .cstar {
             animation: cTwinkle 2.5s ease-in-out infinite;
         }
 
-        .zodiac-item .cstar.red {
+        .cstar.red {
             fill: #ff7b7b;
         }
 
-        .zodiac-item .cstar.blue {
+        .cstar.blue {
             fill: #a8d4ff;
         }
 
@@ -273,6 +310,8 @@
             top: 6%;
             left: 50%;
             margin-left: -40px;
+            /* 月亮比較遠，跟著滑鼠移動多一點（translate 不會和 hover 的 transform 衝突） */
+            translate: calc(var(--mx) * -22px) calc(var(--my) * -14px);
             width: 80px;
             height: 80px;
             border-radius: 50%;
@@ -321,6 +360,7 @@
             border-radius: 50%;
             background: radial-gradient(circle, rgba(255, 210, 120, 0.22), rgba(255, 210, 120, 0) 65%);
             pointer-events: none;
+            translate: calc(var(--mx) * -14px) calc(var(--my) * -8px);
             animation: breathe 4s ease-in-out infinite;
         }
 
@@ -416,8 +456,13 @@
             width: 125px;
             height: 40px;
             border-radius: 25px 25px 0 0;
-            background: linear-gradient(to bottom, var(--metal-light), var(--metal-dark));
-            box-shadow: 0 -3px 8px rgba(0, 0, 0, 0.4);
+            /* 左側一道反光，鈴鐺才有圓弧感 */
+            background:
+                radial-gradient(ellipse 22% 55% at 32% 38%, rgba(255, 255, 255, 0.75), transparent),
+                linear-gradient(to bottom, #fbe7a4, var(--metal-light) 35%, var(--metal-dark) 85%, #7a5806);
+            box-shadow:
+                0 -3px 8px rgba(0, 0, 0, 0.4),
+                inset 0 -3px 0 rgba(90, 60, 0, 0.45);
             position: absolute;
             top: -2%;
             z-index: -1;
@@ -446,13 +491,25 @@
             z-index: 1;
         }
 
+        /* 外殼和錶面之間的黃銅圈：圓錐漸層模擬金屬繞一圈的反光 */
+        #shell::after {
+            content: "";
+            position: absolute;
+            inset: 17px;
+            border-radius: 50%;
+            background: conic-gradient(from 20deg, #8a6410, #fbe7a4, #b8860b, #6f4f08, #e9c661, #fff3c4, #b8860b, #8a6410);
+            box-shadow:
+                0 0 0 1px rgba(0, 0, 0, 0.5),
+                0 2px 6px rgba(0, 0, 0, 0.6);
+        }
+
         /* 鈴鐺上的連接柱：從 #gray 搬出來，放在外殼後面 */
         #posts::before,
         #posts::after {
             content: "";
             width: 18px;
             height: 44px;
-            background: #222;
+            background: linear-gradient(to right, #6f4f08, #e9c661, #6f4f08);
             position: absolute;
             top: 15px;
             z-index: 0;
@@ -474,7 +531,7 @@
             content: "";
             width: 25px;
             height: 55px;
-            background: linear-gradient(to right, #444, #111);
+            background: linear-gradient(to right, #8a6410, #e9c661 40%, #6f4f08);
             border-radius: 5px;
             position: absolute;
             top: 346px;
@@ -497,11 +554,11 @@
             width: 300px;
             height: 300px;
             /* 新增：錶面中心亮、邊緣暗的漸層 */
-            background: radial-gradient(circle, #ffffff 60%, #e6e6e6);
+            background: radial-gradient(circle, #fffdf6 45%, #f3ead3 85%, #dccfae);
             border-radius: 50%;
             box-shadow:
-                inset 0 0 0 10px rgba(0, 0, 0, 0.3),
-                inset 0 8px 20px rgba(0, 0, 0, 0.25);
+                inset 0 0 0 1px rgba(90, 60, 0, 0.5),
+                inset 0 10px 22px rgba(60, 40, 0, 0.35);
 
             position: absolute;
             top: 50%;
@@ -527,7 +584,7 @@
         #handle {
             width: 35px;
             height: 45px;
-            background: linear-gradient(to right, #444, #111, #444);
+            background: linear-gradient(to right, #6f4f08, #fbe7a4, #6f4f08);
             border-radius: 10px;
             position: absolute;
             top: -5px;
@@ -565,9 +622,9 @@
             height: 30px;
             line-height: 30px;
             text-align: center;
-            font-size: 20px;
-            font-weight: bold;
-            color: #333;
+            font-family: "WDXL Lubrifont TC", "Segoe UI", sans-serif;
+            font-size: 28px;
+            color: #2b2433;
             z-index: 1;
         }
 
@@ -636,6 +693,16 @@
             border-radius: 1px;
         }
 
+        /* 時針、分針中間鑲一條黃銅 */
+        #hour::before,
+        #minute::before {
+            content: "";
+            position: absolute;
+            inset: 2px 35% 2px 6px;
+            background: var(--metal-light);
+            border-radius: 2px;
+        }
+
         /* 秒針尾巴（穿過中心往另一側延伸） */
         #second::after {
             content: "";
@@ -659,63 +726,331 @@
         }
 
         #digital .time {
-            font-size: 40px;
-            font-weight: bold;
-            letter-spacing: 4px;
+            font-family: "WDXL Lubrifont TC", "Segoe UI", sans-serif;
+            font-size: 52px;
+            line-height: 1;
+            letter-spacing: 3px;
             font-variant-numeric: tabular-nums;
-            text-shadow: 0 0 10px rgba(255, 255, 255, 0.6);
+            color: #fbe7a4;
+            text-shadow: 0 0 18px rgba(245, 215, 122, 0.45);
         }
 
         #digital .date {
+            margin-top: 6px;
             font-size: 16px;
-            opacity: 0.7;
+            color: rgba(255, 255, 255, 0.75);
+        }
+
+        /* 右下角：往下看星座卡片 */
+        .to-cards {
+            position: absolute;
+            right: clamp(16px, 3vw, 48px);
+            bottom: 28px;
+            padding: 10px 18px;
+            color: #fbe7a4;
+            font-size: 16px;
+            text-decoration: none;
+            border: 1px solid rgba(245, 215, 122, 0.5);
+            border-radius: 999px;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        .to-cards:hover {
+            color: #241a33;
+            background: var(--metal-light);
+        }
+
+        :focus-visible {
+            outline: 3px solid var(--metal-light);
+            outline-offset: 6px;
+        }
+
+        /* ===== 第二個畫面：星座卡片（jarallax 背景 + Swiper 輪播） ===== */
+        #cards {
+            position: relative;
+            z-index: 0;
+            display: grid;
+            align-content: center;
+            gap: 28px;
+            min-height: 100vh;
+            padding: 64px 0;
+            overflow: hidden;
+            color: #fff;
+        }
+
+        /* 上緣接住桌面的深色，兩個畫面才不會有一條硬邊 */
+        #cards::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            background: linear-gradient(to bottom, #0c0812 0%, rgba(12, 8, 18, 0.35) 30%, rgba(12, 8, 18, 0.25) 100%);
+        }
+
+        /* 套件沒載入時的備援：背景圖鋪滿、卡片排成一列可以橫向捲動 */
+        #cards .jarallax-img {
+            position: absolute;
+            inset: 0;
+            z-index: -2;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .zodiac-swiper:not(.swiper-initialized) {
+            overflow-x: auto;
+        }
+
+        .zodiac-swiper:not(.swiper-initialized) .swiper-wrapper {
+            display: flex;
+            gap: 20px;
+        }
+
+        .zodiac-swiper:not(.swiper-initialized) .swiper-slide {
+            flex-shrink: 0;
+        }
+
+        .zodiac-swiper:not(.swiper-initialized)+.card-nav {
+            display: none;
+        }
+
+        #cards h2 {
+            margin: 0;
+            font-family: "WDXL Lubrifont TC", "Microsoft JhengHei", sans-serif;
+            font-size: clamp(40px, 5vw, 64px);
+            font-weight: 400;
+            line-height: 1.1;
+            text-align: center;
+            color: #fbe7a4;
+        }
+
+        #cards .hint {
+            margin: 10px 0 0;
+            text-align: center;
+        }
+
+        .zodiac-swiper {
+            --card: min(300px, 76vw); /* 一般卡片的寬度 */
+            --wide: min(420px, 84vw); /* 正在被選到的卡片寬度 */
+            --push: calc((var(--wide) - var(--card)) / 2); /* 變寬後，左右各多出多少 */
+            width: 100%;
+            /* 上下留空間，光暈才不會被切掉 */
+            padding: 48px 0;
+        }
+
+        .zodiac-swiper .swiper-slide {
+            width: var(--card);
+        }
+
+        /* 卡片包在 slide 裡面：slide 的寬度和 transform 由 Swiper 計算，變寬寫在這層才不會衝突 */
+        .zodiac-swiper .card {
+            width: var(--card);
+            padding: 24px;
+            background: linear-gradient(160deg, #1d2352, #120f2e);
+            border: 1px solid rgba(245, 215, 122, 0.35);
+            border-radius: 18px;
+            transition: width 0.4s ease-out, margin 0.4s ease-out, transform 0.4s ease-out, border-color 0.4s, box-shadow 0.4s;
+        }
+
+        /* 正在被選到的卡片：只有這張變寬 + 金色光暈（負 margin 讓它往左右平均變寬） */
+        .zodiac-swiper .swiper-slide-active .card {
+            width: var(--wide);
+            margin-left: calc(var(--push) * -1);
+            border-color: var(--metal-light);
+            box-shadow: 0 0 36px rgba(245, 215, 122, 0.3);
+        }
+
+        /* 右邊的卡片往右讓、左邊的往左讓，才不會被變寬的卡片蓋住 */
+        .zodiac-swiper .swiper-slide-active ~ .swiper-slide .card {
+            transform: translateX(calc(var(--push) + 24px));
+        }
+
+        .zodiac-swiper .swiper-slide:has(~ .swiper-slide-active) .card {
+            transform: translateX(calc(var(--push) * -1 - 24px));
+        }
+
+        /* 高度固定，卡片變寬時才不會跟著變高 */
+        .zodiac-swiper svg {
+            display: block;
+            width: 100%;
+            height: 180px;
+            overflow: visible;
+        }
+
+        .card-title {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            margin: 22px 0 12px;
+        }
+
+        .card-title h3 {
+            margin: 0;
+            font-family: "WDXL Lubrifont TC", "Microsoft JhengHei", sans-serif;
+            font-size: 34px;
+            font-weight: 400;
+            line-height: 1;
+            color: #fbe7a4;
+        }
+
+        .card-title span {
+            font-size: 26px;
+            line-height: 1;
+            color: var(--metal-light);
+        }
+
+        .zodiac-swiper dl {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 6px 16px;
+            margin: 0;
+            font-size: 16px;
+        }
+
+        .zodiac-swiper dt {
+            color: #b9b4d8;
+        }
+
+        .zodiac-swiper dd {
+            margin: 0;
+            text-align: right;
+        }
+
+        .card-nav {
+            display: flex;
+            justify-content: center;
+            gap: 16px;
+        }
+
+        .card-nav button {
+            width: 48px;
+            height: 48px;
+            color: #fbe7a4;
+            font-size: 20px;
+            background: rgba(12, 8, 18, 0.6);
+            border: 1px solid var(--metal-light);
+            border-radius: 50%;
+            cursor: pointer;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        .card-nav button:hover {
+            color: #241a33;
+            background: var(--metal-light);
+        }
+
+        @media (max-width: 767px) {
+            #moon {
+                top: 4%;
+            }
+
+            .to-cards {
+                right: 50%;
+                bottom: 12px;
+                padding: 6px 16px;
+                transform: translateX(50%);
+            }
+
+            /* 往上收一點，讓出底部按鈕的位置 */
+            #scene {
+                --shift: 0.4cm;
+            }
+        }
+
+        /* 系統設定「減少動態效果」時，關掉裝飾動畫 */
+        @media (prefers-reduced-motion: reduce) {
+            html {
+                scroll-behavior: auto;
+            }
+
+            .meteor,
+            #goldParticles {
+                display: none;
+            }
+
+            #halo,
+            .star,
+            #zodiac .cstar,
+            .swiper-slide .cstar {
+                animation: none !important;
+            }
         }
     </style>
 </head>
 
 <body>
-    <!-- 背景裝飾（放在鬧鐘前面，畫面上就會在鬧鐘後方） -->
-    <div id="sky">
-        <div class="meteor"></div>
-        <div class="meteor m2"></div>
-    </div>
-    <div id="moon"></div>
-
-    <!-- 十二星座：內容由 JS 依照 ZODIAC 資料產生 -->
-    <div id="zodiac"></div>
-    <!-- 共用的發光濾鏡（自己不顯示，給每個星座的 SVG 引用） -->
-    <svg width="0" height="0" style="position:absolute">
-        <filter id="glow" x="-200%" y="-200%" width="500%" height="500%">
-            <!-- 把星星模糊一份當光暈，再把原圖疊在上面 -->
-            <feGaussianBlur stdDeviation="1.2" result="blur" />
-            <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-            </feMerge>
-        </filter>
-    </svg>
-    <div id="halo"></div>
-    <div id="desk"></div>
-    <div id="floor-shadow"></div>
-
-    <div id="clock1" title="點我讓鬧鐘響">
-        <div id="posts"></div>
-        <div id="legs"></div>
-        <div id="handle"></div>
-        <div id="shell"></div>
-        <div id="clock">
-            <div id="hour"></div>
-            <div id="minute"></div>
-            <div id="second"></div>
-            <div id="black"></div>
-            <div id="gray"></div>
+    <section id="scene">
+        <!-- 背景裝飾（放在鬧鐘前面，畫面上就會在鬧鐘後方） -->
+        <div id="starParticles"></div>
+        <div id="sky">
+            <div class="meteor"></div>
+            <div class="meteor m2"></div>
         </div>
-    </div>
+        <div id="moon" role="button" tabindex="0" aria-label="顯示十二星座" title="點我看星座"></div>
 
-    <div id="digital">
-        <div class="time"></div>
-        <div class="date"></div>
-    </div>
+        <!-- 滿版星座：內容由 JS 從 ZODIAC 隨機挑一個產生 -->
+        <div id="zodiac">
+            <div id="zodiacSky"></div>
+        </div>
+        <!-- 共用的發光濾鏡（自己不顯示，給每個星座的 SVG 引用） -->
+        <svg width="0" height="0" style="position:absolute">
+            <filter id="glow" x="-200%" y="-200%" width="500%" height="500%">
+                <!-- 把星星模糊一份當光暈，再把原圖疊在上面 -->
+                <feGaussianBlur stdDeviation="1.2" result="blur" />
+                <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                </feMerge>
+            </filter>
+        </svg>
+        <div id="halo"></div>
+        <div id="desk"></div>
+        <div id="floor-shadow"></div>
+
+        <div id="clock1" role="button" tabindex="0" aria-label="讓鬧鐘響" title="點我讓鬧鐘響">
+            <div id="posts"></div>
+            <div id="legs"></div>
+            <div id="handle"></div>
+            <div id="shell"></div>
+            <div id="clock">
+                <div id="hour"></div>
+                <div id="minute"></div>
+                <div id="second"></div>
+                <div id="black"></div>
+                <div id="gray"></div>
+            </div>
+        </div>
+
+        <div id="digital">
+            <div class="time"></div>
+            <div class="date"></div>
+        </div>
+
+        <a class="to-cards" href="#cards">星座卡片 ↓</a>
+        <!-- 金粉放最後，會飄過鬧鐘前面 -->
+        <div id="goldParticles"></div>
+    </section>
+
+    <!-- 視差背景：data-speed 越小，背景捲得越慢 -->
+    <section id="cards" class="jarallax" data-speed="0.3">
+        <img class="jarallax-img" src="images/night.jpg" alt="">
+        <header>
+            <h2>十二星座</h2>
+            <p class="hint">左右滑動，或點旁邊的卡片</p>
+        </header>
+        <!-- 卡片由 JS 依照 ZODIAC 資料產生 -->
+        <div class="swiper zodiac-swiper">
+            <div class="swiper-wrapper"></div>
+        </div>
+        <div class="card-nav">
+            <button type="button" class="prev" aria-label="上一張">←</button>
+            <button type="button" class="next" aria-label="下一張">→</button>
+        </div>
+    </section>
+
+    <script src="https://cdn.jsdelivr.net/npm/@tsparticles/slim@4.6.0/tsparticles.slim.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jarallax@3.2.1/dist/jarallax.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/swiper@14.5.0/swiper-bundle.min.js"></script>
 
     <script>
         const clockBox = document.getElementById('clock1')
@@ -726,18 +1061,102 @@
         const timeText = document.querySelector('#digital .time')
         const dateText = document.querySelector('#digital .date')
 
-        // ===== 0. 用迴圈隨機產生星星 =====
+        // ===== 0. 星空：用 tsParticles 產生會閃爍、跟著滑鼠偏移的星星 =====
         const sky = document.getElementById('sky')
-        for (let i = 0; i < 120; i++) {
-            const star = document.createElement('div')
-            star.className = 'star'
-            const size = Math.random() * 2 + 1                       // 1~3px
-            star.style.width = star.style.height = `${size}px`
-            star.style.left = `${Math.random() * 100}%`
-            star.style.top = `${Math.random() * 100}%`
-            star.style.animationDuration = `${Math.random() * 3 + 2}s` // 2~5 秒閃一次
-            star.style.animationDelay = `${Math.random() * 5}s`        // 錯開，不要一起閃
-            sky.appendChild(star)
+        const goldBox = document.getElementById('goldParticles')
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+        const starOptions = {
+            fullScreen: false,
+            particles: {
+                number: { value: 220, density: { enable: true } },
+                paint: { color: { value: ['#ffffff', '#ffe3a3', '#b9a7ff'] } },
+                shape: { type: ['circle', 'star'] },
+                size: { value: { min: 0.6, max: 2.6 } },
+                opacity: {
+                    value: { min: 0.1, max: 1 },
+                    animation: { enable: !reduceMotion, speed: 1.2, sync: false }, // 每顆各閃各的
+                },
+                move: { enable: !reduceMotion, speed: 0.15 }, // 幾乎不動
+            },
+            interactivity: {
+                events: { onHover: { enable: !reduceMotion, mode: 'parallax' } },
+                modes: { parallax: { force: 50, smooth: 15 } }, // force 越小移動越多
+            },
+        }
+
+        // 金粉：和課堂的彩紙一樣，掉出畫面就消失
+        const goldOptions = {
+            fullScreen: false,
+            particles: {
+                number: { value: 110 },
+                paint: { color: { value: ['#fbe7a4', '#f5d77a', '#b8860b', '#ffffff'] } },
+                shape: { type: ['circle', 'star'] },
+                size: { value: { min: 1, max: 4 } },
+                opacity: { value: { min: 0.4, max: 1 } },
+                move: {
+                    enable: true,
+                    direction: 'bottom',
+                    speed: { min: 1, max: 4 },
+                    straight: false,
+                    outModes: 'destroy',
+                },
+            },
+        }
+
+        // 套件載入失敗（例如沒有網路）時，改用原本的 div 星星
+        function makeStars() {
+            for (let i = 0; i < 120; i++) {
+                const star = document.createElement('div')
+                star.className = 'star'
+                const size = Math.random() * 2 + 1                       // 1~3px
+                star.style.width = star.style.height = `${size}px`
+                star.style.left = `${Math.random() * 100}%`
+                star.style.top = `${Math.random() * 100}%`
+                star.style.animationDuration = `${Math.random() * 3 + 2}s` // 2~5 秒閃一次
+                star.style.animationDelay = `${Math.random() * 5}s`        // 錯開，不要一起閃
+                sky.appendChild(star)
+            }
+        }
+
+        let particlesReady = false
+        async function startParticles() {
+            try {
+                await loadSlim(tsParticles)
+                await tsParticles.load({ id: 'starParticles', options: starOptions })
+                particlesReady = true
+            } catch (err) {
+                makeStars()
+            }
+        }
+        startParticles()
+
+        // 撒金粉：同一個 id 重新載入，舊的會被取代
+        async function goldDust() {
+            if (!particlesReady || reduceMotion) return
+            await tsParticles.load({ id: 'goldParticles', options: goldOptions })
+            goldBox.classList.remove('show')
+            void goldBox.offsetWidth // 強迫重算，動畫才會從頭播
+            goldBox.classList.add('show')
+        }
+
+        // 滑鼠視差：把滑鼠位置換算成 -1 ~ 1，慢慢追上去才會柔順
+        const scene = document.getElementById('scene')
+        const mouse = { x: 0, y: 0, nowX: 0, nowY: 0 }
+        if (!reduceMotion) {
+            scene.addEventListener('pointermove', e => {
+                mouse.x = e.clientX / window.innerWidth * 2 - 1
+                mouse.y = e.clientY / window.innerHeight * 2 - 1
+            })
+        }
+        function moveLayers() {
+            const dx = mouse.x - mouse.nowX
+            const dy = mouse.y - mouse.nowY
+            if (Math.abs(dx) + Math.abs(dy) < 0.001) return // 已經到位就不用更新
+            mouse.nowX += dx * 0.06
+            mouse.nowY += dy * 0.06
+            scene.style.setProperty('--mx', mouse.nowX)
+            scene.style.setProperty('--my', mouse.nowY)
         }
 
         // ===== 1. 用迴圈產生 60 格刻度 =====
@@ -800,6 +1219,7 @@
             if (clockBox.classList.contains('ring')) return // 正在響就不重複
             clockBox.classList.add('ring')
             playBell()
+            goldDust()
             clearTimeout(ringTimer)
             ringTimer = setTimeout(() => clockBox.classList.remove('ring'), RING_TIME * 1000)
         }
@@ -835,6 +1255,8 @@
                 }
             }
 
+            moveLayers()
+
             // requestAnimationFrame：跟著螢幕更新頻率重畫（約每秒 60 次）
             requestAnimationFrame(clock)
         }
@@ -851,85 +1273,104 @@
         })
 
         // 點月亮：出現星座
-        document.getElementById('moon').addEventListener('click', () => showConstellations())
+        const moon = document.getElementById('moon')
+        moon.addEventListener('click', () => showConstellations())
+
+            // 鍵盤操作：按 Enter 或空白鍵等於點一下
+            ;[clockBox, moon].forEach(el => {
+                el.addEventListener('keydown', e => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return
+                    e.preventDefault() // 空白鍵不要捲動頁面
+                    el.click()
+                })
+            })
 
         // ===== 十二星座資料 =====
         // stars：每顆星的座標 [x, y]，畫布是 100 × 72
         // lines：要連起來的星星編號，一組陣列就是一條折線
+        // start：開始日期（月 * 100 + 日）；dates：日期範圍；bright：最亮的星
         // big：比較亮的星（畫大一點）；red / blue：有顏色的星
         const ZODIAC = [
             {
+                start: 321, dates: '3/21 - 4/19', bright: '婁宿三',
                 en: 'ARIES', zh: '牡羊座', sym: '\u2648',
                 stars: [[10, 45], [45, 30], [78, 36], [86, 48]],
                 lines: [[0, 1, 2, 3]], big: [1]
             },
             {
+                start: 420, dates: '4/20 - 5/20', bright: '畢宿五',
                 en: 'TAURUS', zh: '金牛座', sym: '\u2649',
                 stars: [[16, 6], [41, 23], [9, 27], [43, 39], [52, 31], [70, 50], [86, 60], [77, 18]],
                 lines: [[0, 1, 4], [2, 3, 4], [4, 5, 6], [4, 7]], big: [3], blue: [7]
             },
             {
+                start: 521, dates: '5/21 - 6/20', bright: '北河三',
                 en: 'GEMINI', zh: '雙子座', sym: '\u264A',
                 stars: [[18, 8], [30, 26], [42, 44], [52, 64], [34, 4], [48, 20], [60, 38], [72, 56], [80, 36], [94, 32]],
                 lines: [[0, 1, 2, 3], [4, 5, 6, 7], [1, 5], [6, 8, 9]], big: [0, 4]
             },
             {
+                start: 621, dates: '6/21 - 7/22', bright: '柳宿增十',
                 en: 'CANCER', zh: '巨蟹座', sym: '\u264B',
                 stars: [[50, 4], [50, 24], [52, 38], [28, 64], [76, 66]],
                 lines: [[0, 1, 2, 3], [2, 4]], big: [2]
             },
             {
+                start: 723, dates: '7/23 - 8/22', bright: '軒轅十四',
                 en: 'LEO', zh: '獅子座', sym: '\u264C',
                 stars: [[9, 46], [34, 26], [35, 45], [75, 28], [77, 17], [91, 9], [85, 38], [85, 54]],
                 lines: [[0, 1, 2, 0], [1, 3, 4, 5], [3, 6, 7, 2]], big: [7, 3, 0]
             },
             {
+                start: 823, dates: '8/23 - 9/22', bright: '角宿一',
                 en: 'VIRGO', zh: '處女座', sym: '\u264D',
                 stars: [[5, 22], [28, 24], [48, 30], [52, 10], [66, 36], [94, 30], [40, 48], [18, 52], [56, 64]],
                 lines: [[0, 1, 2, 3], [2, 4, 5], [2, 6, 7], [6, 8, 4]], big: [8]
             },
             {
+                start: 923, dates: '9/23 - 10/23', bright: '氐宿四',
                 en: 'LIBRA', zh: '天秤座', sym: '\u264E',
                 stars: [[50, 4], [86, 26], [15, 27], [68, 52], [19, 69]],
                 lines: [[2, 0, 1, 3, 4], [0, 3]], big: [0, 1]
             },
             {
+                start: 1024, dates: '10/24 - 11/21', bright: '心宿二',
                 en: 'SCORPIUS', zh: '天蠍座', sym: '\u264F',
                 stars: [[80, 6], [90, 16], [92, 30], [66, 30], [58, 42], [48, 54], [40, 64], [26, 68], [12, 62], [8, 50], [16, 44]],
                 lines: [[0, 3], [1, 3], [2, 3], [3, 4, 5, 6, 7, 8, 9, 10]], big: [3], red: [3]
             },
             {
+                start: 1122, dates: '11/22 - 12/21', bright: '箕宿三',
                 en: 'SAGITTARIUS', zh: '射手座', sym: '\u2650',
                 stars: [[14, 36], [34, 28], [46, 12], [56, 26], [76, 22], [80, 42], [58, 46], [36, 46], [22, 62], [30, 70]],
                 lines: [[0, 1, 2, 3], [1, 3, 6, 7, 1], [3, 4, 5, 6], [7, 0], [7, 8, 9]], big: [6]
             },
             {
+                start: 1222, dates: '12/22 - 1/19', bright: '壘壁陣四',
                 en: 'CAPRICORNUS', zh: '摩羯座', sym: '\u2651',
                 stars: [[6, 26], [40, 30], [62, 26], [88, 10], [90, 30], [70, 58], [52, 68], [30, 56]],
                 lines: [[0, 1, 2, 3, 4, 5, 6, 7, 0]], big: [3, 0]
             },
             {
+                start: 120, dates: '1/20 - 2/18', bright: '虛宿一',
                 en: 'AQUARIUS', zh: '水瓶座', sym: '\u2652',
                 stars: [[14, 30], [30, 10], [44, 14], [58, 22], [72, 30], [90, 40], [40, 40], [50, 56], [36, 68], [20, 58]],
                 lines: [[0, 1, 2, 3, 4, 5], [2, 6, 7, 8], [7, 9]], big: [2, 3]
             },
             {
+                start: 219, dates: '2/19 - 3/20', bright: '右更二',
                 en: 'PISCES', zh: '雙魚座', sym: '\u2653',
                 stars: [[40, 4], [34, 20], [26, 36], [16, 52], [8, 64], [30, 58], [50, 52], [66, 50], [78, 44], [88, 40], [94, 50], [88, 58], [78, 56]],
                 lines: [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 8]], big: [4]
             },
         ]
 
-        // ===== 依照資料產生 12 個星座的 SVG =====
+        // ===== 依照資料產生星座的 SVG =====
         const zodiacBox = document.getElementById('zodiac')
-        const COLS = [1, 2, 4, 5] // 第 3 欄是鬧鐘，跳過
-        ZODIAC.forEach((z, i) => {
-            const item = document.createElement('div')
-            item.className = 'zodiac-item'
-            item.style.gridColumn = COLS[i % 4]
-            item.style.gridRow = Math.floor(i / 4) + 1
-            item.style.setProperty('--d', `${i * 0.12}s`) // 一個接一個出現
+        const zodiacSky = document.getElementById('zodiacSky')
 
+        // 畫出一個星座的 SVG，滿版和卡片共用
+        function drawZodiac(z) {
             // 連線：把星星編號換成座標字串 "x,y x,y ..."
             const lines = z.lines.map(chain =>
                 `<polyline class="line" points="${chain.map(k => z.stars[k].join(',')).join(' ')}" />`
@@ -943,48 +1384,105 @@
                 if ((z.blue || []).includes(k)) cls += ' blue'
                 return `<circle class="${cls}" cx="${x}" cy="${y}" r="${r}" />`
             }).join('')
-
-            // \uFE0E：讓星座符號顯示成文字，而不是彩色 emoji
-            // .zinner 包住整個星座，用來做隨機位移 / 旋轉 / 縮放
-            item.innerHTML = `
-                <div class="zinner">
-                    <div class="zsvg">
-                        <svg viewBox="0 0 100 72">${lines}<g filter="url(#glow)">${stars}</g></svg>
-                    </div>
-                    <div class="zodiac-name">${z.en} (${z.sym}\uFE0E)</div>
-                </div>`
-            item.dataset.col = COLS[i % 4] // 記下在第幾欄、第幾列，等一下隨機位移要用
-            item.dataset.row = Math.floor(i / 4) + 1
-            zodiacBox.appendChild(item)
-        })
-
-        // 介於 min ~ max 的隨機數
-        const rand = (min, max) => Math.random() * (max - min) + min
-
-        // ===== 把每個星座隨機挪動一點，打破方正排列 =====
-        function scatter(el) {
-            const col = Number(el.dataset.col)
-            // 靠鬧鐘的兩欄(2、4)只能往外移，避免蓋到鬧鐘
-            let x
-            if (col === 2) x = rand(-30, 5)
-            else if (col === 4) x = rand(-5, 30)
-            else x = rand(-20, 20)
-            el.style.setProperty('--x', `${x}%`)
-            // 最下面一列只能往上移，名字才不會掉到桌面上
-            const y = Number(el.dataset.row) === 3 ? rand(-20, 0) : rand(-20, 20)
-            el.style.setProperty('--y', `${y}%`)
-            el.style.setProperty('--rot', `${rand(-15, 15)}deg`)
-            el.style.setProperty('--s', rand(0.75, 1.1))
+            return `<svg viewBox="0 0 100 72" aria-hidden="true">${lines}<g filter="url(#glow)">${stars}</g></svg>`
         }
 
-        // ===== 星座：重新加上 .show，讓動畫再播一次 =====
-        function showConstellations() {
-            document.querySelectorAll('.zodiac-item').forEach(el => {
-                scatter(el) // 每次出現的位置都不一樣
-                el.classList.remove('show')
-                void el.offsetWidth // 讀一次尺寸，強迫瀏覽器「重算」，動畫才會從頭播
-                el.classList.add('show')
+        // ===== 星座卡片：Swiper 立體輪播 =====
+        document.querySelector('.zodiac-swiper .swiper-wrapper').innerHTML = ZODIAC.map(z => `
+            <div class="swiper-slide">
+                <article class="card">
+                ${drawZodiac(z)}
+                <div class="card-title">
+                    <h3>${z.zh}</h3>
+                    <span aria-hidden="true">${z.sym}\uFE0E</span>
+                </div>
+                <dl>
+                    <dt>日期</dt>
+                    <dd>${z.dates}</dd>
+                    <dt>最亮星</dt>
+                    <dd>${z.bright}</dd>
+                </dl>
+                </article>
+            </div>`).join('')
+
+        // 今天是哪個星座：找開始日期不超過今天、而且最接近今天的那一個
+        function todayZodiac() {
+            const now = new Date()
+            const today = (now.getMonth() + 1) * 100 + now.getDate()
+            const started = ZODIAC.filter(z => z.start <= today).sort((a, b) => b.start - a.start)
+            return started.length ? ZODIAC.indexOf(started[0]) : 9 // 1/1 ~ 1/19 還是摩羯座
+        }
+
+        if (window.Swiper) {
+            new Swiper('.zodiac-swiper', {
+                effect: 'coverflow',
+                initialSlide: todayZodiac(), // 一開始就是今天的星座
+                slidesPerView: 'auto', // 寬度由 CSS 決定
+                centeredSlides: true,
+                loop: true,
+                grabCursor: true,
+                slideToClickedSlide: true, // 點旁邊的卡片就轉過去
+                keyboard: { enabled: true },
+                coverflowEffect: { rotate: 32, stretch: 0, depth: 140, modifier: 1, slideShadows: false },
+                navigation: { prevEl: '.card-nav .prev', nextEl: '.card-nav .next' },
             })
+        }
+
+        // 視差背景：手機上關閉，比較省電
+        if (window.jarallax) {
+            jarallax(document.querySelectorAll('.jarallax'), {
+                disableParallax: reduceMotion || window.matchMedia('(max-width: 767px)').matches,
+            })
+        }
+
+        // ===== 隨機挑一個星座，放大到整個畫面 =====
+        const LINE_START = 1.2 // 星星出現後，幾秒開始連線
+        const LINE_TIME = 0.3  // 每條線畫幾秒，越大越慢
+        const LINE_HOLD = 3    // 全部連完後停留幾秒
+        let lastZodiac = -1
+        function showConstellations() {
+            // 和上次一樣就重抽，避免連續出現同一個
+            let pick
+            do {
+                pick = Math.floor(Math.random() * ZODIAC.length)
+            } while (pick === lastZodiac)
+            lastZodiac = pick
+            const z = ZODIAC[pick]
+
+            zodiacSky.innerHTML = drawZodiac(z)
+            // 把 viewBox 裁到剛好包住所有星星，星座才會撐滿畫面
+            const xs = z.stars.map(s => s[0])
+            const ys = z.stars.map(s => s[1])
+            const x = Math.min(...xs)
+            const y = Math.min(...ys)
+            const w = Math.max(...xs) - x
+            const h = Math.max(...ys) - y
+            const svg = zodiacSky.querySelector('svg')
+            svg.setAttribute('viewBox', `${x} ${y} ${w} ${h}`)
+
+            // 換算放大倍率，讓星星在螢幕上固定是 6px / 11px，不會變成大圓餅
+            const scale = Math.min(zodiacSky.clientWidth / w, zodiacSky.clientHeight / h)
+            svg.querySelectorAll('.cstar').forEach((star, k) => {
+                star.setAttribute('r', ((z.big || []).includes(k) ? 11 : 6) / scale)
+            })
+            svg.querySelector('g').removeAttribute('filter') // 光暈改用 CSS 的 drop-shadow
+
+            // 把折線拆成一段一段，照順序排隊畫
+            // <g> 先移到起點，線再從 (0,0) 放大，看起來就是從這顆星連到下一顆
+            const segments = z.lines.flatMap(chain =>
+                chain.slice(1).map((to, i) => [z.stars[chain[i]], z.stars[to]])
+            )
+            svg.querySelectorAll('.line').forEach(line => line.remove())
+            svg.insertAdjacentHTML('afterbegin', segments.map(([a, b], i) => `
+                <g transform="translate(${a[0]} ${a[1]})">
+                    <line class="line" x2="${b[0] - a[0]}" y2="${b[1] - a[1]}" style="--d: ${LINE_START + i * LINE_TIME}s" />
+                </g>`).join(''))
+            zodiacBox.style.setProperty('--draw', `${LINE_TIME}s`)
+            zodiacBox.style.setProperty('--end', `${LINE_START + segments.length * LINE_TIME + LINE_HOLD}s`)
+
+            zodiacBox.classList.remove('show')
+            void zodiacBox.offsetWidth // 讀一次尺寸，強迫瀏覽器「重算」，動畫才會從頭播
+            zodiacBox.classList.add('show')
         }
 
         // ===== 流星雨：點鬧鐘或整分鐘時，一次放出 45 顆流星 =====
